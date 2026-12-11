@@ -1,133 +1,140 @@
-# ESP32 Mini Firewall Gateway
+# 📡 ESP32 Mini Firewall Gateway
 
 [![Firmware](https://github.com/MarcoRodrigues00/ESP32-Mini-Firewall-Gateway/actions/workflows/firmware.yml/badge.svg)](https://github.com/MarcoRodrigues00/ESP32-Mini-Firewall-Gateway/actions/workflows/firmware.yml)
 
-Monitor de segurança ciberfísico rodando num **ESP32 real**: o próprio microcontrolador sobe um ponto de acesso Wi-Fi, serve um dashboard web embarcado e registra, em tempo real, flood HTTP, varredura de rotas, acessos a caminhos sensíveis e telemetria de energia (INA219). Tudo em C++ com FreeRTOS, sem nuvem e sem CDN.
+🇧🇷 [Versão em português](README.pt-BR.md)
 
-Projeto da disciplina Performance de Sistemas Ciberfísicos (PUCPR). É um sistema **didático de laboratório**: detecta e registra, mas não substitui firewall, IDS/IPS ou roteador profissional.
+A cyber-physical security monitor running on a **real ESP32**: the microcontroller brings up its own Wi-Fi access point, serves an embedded web dashboard and logs, in real time, HTTP floods, route scans, access to sensitive paths and power telemetry (INA219). All in C++ with FreeRTOS, no cloud and no CDN (Content Delivery Network).
 
-![Timeline de eventos do dashboard embarcado](evidencias/25-logs-ui-premium.png)
+Built for the Performance of Cyber-Physical Systems course at PUCPR. It is a **didactic lab system**: it detects and logs, but does not replace a professional firewall, IDS/IPS (Intrusion Detection / Prevention System) or router.
 
-## O que ele faz
+![Embedded dashboard event timeline](evidencias/25-logs-ui-premium.png)
 
-- **Ponto de acesso próprio** (`ESP32-Firewall-Lab`, `192.168.4.1`) em modo AP+STA, com Wi-Fi upstream opcional configurável pela web, sem regravar o firmware.
-- **Firewall/IDS didático sobre HTTP:** mais de 20 requisições em 10 s geram evento `SECURITY` de flood; 5 respostas 404 em 15 s indicam varredura; acessos a caminhos como `/admin`, `/wp-admin` e `/etc/passwd` viram eventos do IDS.
-- **Monitor de tráfego** (`/traffic`): total de requisições, 404, rotas sensíveis, último IP, User-Agent resumido e rotas mais acessadas.
-- **Eventos em quatro níveis** (`INFO`, `WARN`, `ERROR`, `SECURITY`): buffer circular de 40 eventos em RAM e persistência seletiva em LittleFS.
-- **Telemetria de energia** com INA219 (tensão, corrente e potência), lida em segundo plano; se o sensor não estiver ligado, o sistema segue funcionando e mostra `n/d`.
-- **Métricas de performance:** uptime, heap livre e mínimo, flash, tasks do FreeRTOS e tempo de execução das funções principais.
-- **APIs JSON** (`/api/status`, `/api/events`, `/api/traffic`, `/api/report`) e um relatório técnico embarcado em `/report`.
+## What this demonstrates
 
-## Arquitetura
+- **Detection logic on constrained hardware:** flood, scan and sensitive-path rules with bounded memory.
+- **Secure embedded engineering:** no credentials in the repo, secrets never echoed back, HTML output escaped against XSS (Cross-Site Scripting).
+- **Concurrency and performance:** FreeRTOS tasks pinned to cores, metric snapshots, measured heap, flash and timing.
+- **Evidence discipline:** bench screenshots, API (Application Programming Interface) captures, an HTTP smoke test and a CI (Continuous Integration) firmware build.
+
+## Features
+
+- **Own access point** (`ESP32-Firewall-Lab`, `192.168.4.1`) in AP+STA (Access Point + Station) mode, with optional upstream Wi-Fi configured from the web, no reflash needed.
+- **Didactic HTTP firewall/IDS:** more than 20 requests in 10 s raise a `SECURITY` flood event; 5 × 404 in 15 s flags a scan; hits on paths like `/admin`, `/wp-admin` and `/etc/passwd` become IDS events.
+- **Traffic monitor** (`/traffic`): total requests, 404s, sensitive routes, last IP, short User-Agent and top routes.
+- **Four event levels** (`INFO`, `WARN`, `ERROR`, `SECURITY`): 40-event ring buffer in RAM and selective persistence in LittleFS.
+- **Power telemetry** with INA219 (voltage, current, power), read in the background; without the sensor the system keeps running and shows `n/d`.
+- **Performance metrics:** uptime, free and minimum heap, flash, FreeRTOS tasks and execution time of the main functions.
+- **JSON APIs** (`/api/status`, `/api/events`, `/api/traffic`, `/api/report`) and an embedded technical report at `/report`.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    C["Cliente no AP<br/>(navegador ou atacante)"] --> WS["WebServer.h<br/>porta 80"]
-    WS --> FW["Firewall / IDS didático<br/>flood · scan · rotas sensíveis"]
-    WS --> UI["Páginas HTML embarcadas<br/>dashboard · logs · traffic · report"]
-    WS --> API["APIs JSON"]
-    FW --> RAM["Buffer de eventos<br/>40 em RAM"]
+    C["Client on the AP<br/>(browser or attacker)"] --> WS["WebServer.h<br/>port 80"]
+    WS --> FW["Didactic firewall / IDS<br/>flood · scan · sensitive routes"]
+    WS --> UI["Embedded HTML pages<br/>dashboard · logs · traffic · report"]
+    WS --> API["JSON APIs"]
+    FW --> RAM["Event buffer<br/>40 in RAM"]
     RAM --> LFS[("LittleFS<br/>/events.log")]
     RAM --> UI
-    MET["taskMetrics<br/>(FreeRTOS)"] --> SNAP["Snapshot de métricas"]
+    MET["taskMetrics<br/>(FreeRTOS)"] --> SNAP["Metrics snapshot"]
     INA["INA219 · I2C"] --> MET
     SNAP --> UI
     SNAP --> API
-    GW["Gateway AP+STA"] --> UP["Wi-Fi upstream<br/>(opcional)"]
+    GW["Gateway AP+STA"] --> UP["Upstream Wi-Fi<br/>(optional)"]
 ```
 
-Três tasks do FreeRTOS, fixadas por núcleo (`xTaskCreatePinnedToCore`): `taskWebServer` atende o HTTP, enquanto `taskMetrics` e `taskHeartbeat` rodam no outro núcleo. As requisições leem um **snapshot** das métricas, e só a task de métricas fala com o barramento I2C. Assim, uma página nunca fica esperando o sensor.
+Three FreeRTOS tasks pinned to cores (`xTaskCreatePinnedToCore`): `taskWebServer` serves HTTP while `taskMetrics` and `taskHeartbeat` run on the other core. Requests read a metrics **snapshot**, and only the metrics task touches the I2C (Inter-Integrated Circuit) bus, so a page never waits on the sensor.
 
-Mais detalhes em [docs/arquitetura-tecnica.md](docs/arquitetura-tecnica.md) e [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+More detail (in Portuguese) in [docs/arquitetura-tecnica.md](docs/arquitetura-tecnica.md) and [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
-## Decisões de engenharia
+## Engineering decisions
 
-| Decisão | Por quê |
+| Decision | Why |
 |---|---|
-| Sem `delay()` no fluxo principal; tasks com `vTaskDelay` | o servidor web continua respondendo enquanto as métricas são coletadas |
-| Snapshot de métricas em memória | requisições HTTP não tocam no I2C nem disputam o sensor |
-| Persistir só `WARN`, `ERROR`, `SECURITY` e eventos de sistema | evita desgastar a flash gravando cada acesso comum |
-| Rotação do `/events.log` em 16 KB | limite previsível de armazenamento, sem risco de encher o LittleFS |
-| Senha do AP fora do código (`include/secrets.h`, ignorado pelo git) | o firmware não compila sem ela, e nenhuma credencial vai para o repositório |
-| Passphrase upstream nunca exibida em HTML, API, logs ou Serial | a interface só informa se existe uma passphrase salva |
-| Saídas HTML escapadas | rotas e eventos vêm de quem faz a requisição; sem escape, viram XSS no painel |
+| No `delay()` in the main flow; tasks use `vTaskDelay` | the web server keeps responding while metrics are collected |
+| In-memory metrics snapshot | HTTP requests never touch I2C or contend for the sensor |
+| Persist only `WARN`, `ERROR`, `SECURITY` and system events | avoids wearing out flash on every normal request |
+| Rotate `/events.log` at 16 KB | predictable storage, no risk of filling LittleFS |
+| AP password outside the code (`include/secrets.h`, git-ignored) | the firmware won't build without it, and no credential reaches the repo |
+| Upstream passphrase never shown in HTML, API, logs or Serial | the UI only says whether one is saved |
+| Escaped HTML output | routes and events come from the requester; unescaped, they become XSS on the dashboard |
 
-Controles de segurança, riscos conhecidos e o que mudaria em produção: [docs/HARDENING.md](docs/HARDENING.md).
+Security controls, known risks and what would change in production: [docs/HARDENING.md](docs/HARDENING.md).
 
 ## Hardware
 
-| Componente | Uso | Situação |
+| Component | Role | Status |
 |---|---|---|
-| ESP32 DevKit (`esp32dev`) | microcontrolador, AP Wi-Fi e servidor web | em uso |
-| INA219 (I2C: SDA `GPIO 21`, SCL `GPIO 22`) | tensão, corrente e potência | em uso |
-| DHT22 e MQ-2 | temperatura/umidade e gás | planejado |
-| Relé 5 V e ventoinha 5 V (nunca direto no GPIO) | atuadores | planejado |
-| Botão físico com interrupção | alternar modo de contenção | planejado |
+| ESP32 DevKit (`esp32dev`) | microcontroller, Wi-Fi AP and web server | in use |
+| INA219 (I2C: SDA `GPIO 21`, SCL `GPIO 22`) | voltage, current and power | in use |
+| DHT22 and MQ-2 | temperature/humidity and gas | planned |
+| 5 V relay and 5 V fan (never straight on a GPIO) | actuators | planned |
+| Physical button with interrupt | toggle containment mode | planned |
 
-Ligações e cuidados elétricos: [docs/HARDWARE.md](docs/HARDWARE.md).
+Wiring and electrical notes: [docs/HARDWARE.md](docs/HARDWARE.md).
 
-## Como compilar e gravar
+## Build and flash
 
-Requisitos: [PlatformIO](https://platformio.org/) e um ESP32 DevKit.
+Requires [PlatformIO](https://platformio.org/) and an ESP32 DevKit.
 
 ```bash
-# 1. Defina a senha do AP de laboratório (o arquivo fica fora do git)
+# 1. Set the lab AP password (the file stays out of git)
 cp include/secrets_example.h include/secrets.h
-#    edite include/secrets.h e troque LAB_AP_PASSPHRASE (8 a 63 caracteres)
+#    edit include/secrets.h and change LAB_AP_PASSPHRASE (8 to 63 characters)
 
-# 2. Compile e grave
+# 2. Build and flash
 pio run
 pio run -t upload
 
-# 3. Acompanhe o boot
+# 3. Watch the boot
 pio device monitor -b 115200
 ```
 
-Depois conecte no Wi-Fi `ESP32-Firewall-Lab` e abra `http://192.168.4.1/`.
+Then join the `ESP32-Firewall-Lab` Wi-Fi and open `http://192.168.4.1/`. CI builds the firmware on every push and pull request. Operation and recovery runbook: [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
-O CI compila o firmware em todo push e pull request. Passo a passo de operação e recuperação: [docs/RUNBOOK.md](docs/RUNBOOK.md).
+## Routes
 
-## Rotas
-
-| Rota | O que mostra |
+| Route | What it shows |
 |---|---|
-| `/` | dashboard com performance, firewall, clientes, logs, configuração, sobre e changelog |
-| `/logs` (ou `/eventos`) | timeline de eventos por severidade |
-| `/traffic` | monitor de tráfego HTTP |
-| `/gateway` e `/wifi` | estado AP+STA e configuração do upstream |
-| `/report` e `/evidencias` | relatório técnico para apresentação |
-| `/demo` | roteiro guiado, com `/demo/flood`, `/demo/ids` e `/demo/scan` gerando eventos controlados |
-| `/api/status`, `/api/events`, `/api/events/persistent`, `/api/traffic`, `/api/report` | dados em JSON |
+| `/` | dashboard with performance, firewall, clients, logs, configuration, about and changelog |
+| `/logs` (or `/eventos`) | event timeline by severity |
+| `/traffic` | HTTP traffic monitor |
+| `/gateway` and `/wifi` | AP+STA state and upstream configuration |
+| `/report` and `/evidencias` | technical report for presentations |
+| `/demo` | guided walkthrough, with `/demo/flood`, `/demo/ids` and `/demo/scan` generating controlled events |
+| `/api/status`, `/api/events`, `/api/events/persistent`, `/api/traffic`, `/api/report` | JSON data |
 
-Referência completa com os campos de cada API: [docs/api-reference.md](docs/api-reference.md).
+Full API reference with every field: [docs/api-reference.md](docs/api-reference.md).
 
-## Testes e evidências
+## Tests and evidence
 
-- **Smoke test HTTP** contra a placa real, gerando relatório em Markdown: `python3 tools/smoke_test_http.py --base-url http://192.168.4.1` ([docs/smoke-test.md](docs/smoke-test.md)).
-- **Checagem offline** (build, rotas registradas, documentação mínima) sem precisar estar conectado ao AP: `python3 tools/offline_project_check.py` ([docs/offline-check.md](docs/offline-check.md)).
-- **Evidências de bancada** (prints, respostas das APIs e relatórios) em [`evidencias/`](evidencias/), com o roteiro em [docs/evidencias.md](docs/evidencias.md).
+- **HTTP smoke test** against the real board, producing a Markdown report: `python3 tools/smoke_test_http.py --base-url http://192.168.4.1` ([docs/smoke-test.md](docs/smoke-test.md)).
+- **Offline check** (build, registered routes, minimum docs) without joining the AP: `python3 tools/offline_project_check.py` ([docs/offline-check.md](docs/offline-check.md)).
+- **Bench evidence** (screenshots, API responses and reports) in [`evidencias/`](evidencias/), with the walkthrough in [docs/evidencias.md](docs/evidencias.md).
 
-## Limitações
+## Limitations (on purpose, documented)
 
-- Detecta e registra; **não bloqueia** tráfego. O firewall observa apenas requisições HTTP feitas ao painel.
-- Não inspeciona HTTPS nem faz captura de pacotes.
-- As páginas `/wifi` e `/logs/clear-persistent` não têm autenticação: use só em rede de laboratório.
-- A passphrase upstream fica em `/wifi.json` no LittleFS, sem criptografia de flash.
-- O horário dos eventos é relativo ao boot (sem RTC ou NTP).
-- NAT é experimental e depende do suporte a NAPT no lwIP do core instalado. A prova de conceito em ESP-IDF fica em [`experiments/nat-router-poc`](experiments/nat-router-poc) e nos branches `experiment/*`.
-- Sensores além do INA219, atuadores, interrupção de hardware e modo de economia de energia ainda estão planejados ([docs/backlog-final.md](docs/backlog-final.md)).
+- Detects and logs; **does not block** traffic. The firewall only sees HTTP requests made to the dashboard.
+- No HTTPS inspection or packet capture.
+- `/wifi` and `/logs/clear-persistent` have no authentication: lab network only.
+- The upstream passphrase is stored in `/wifi.json` on LittleFS, without flash encryption.
+- Event time is relative to boot (no RTC or NTP).
+- NAT (Network Address Translation) is experimental and depends on NAPT support in the installed core's lwIP. The ESP-IDF proof of concept lives in [`experiments/nat-router-poc`](experiments/nat-router-poc) and the `experiment/*` branches.
+- Sensors beyond the INA219, actuators, hardware interrupt and power-saving mode are still planned ([docs/backlog-final.md](docs/backlog-final.md)).
 
-## Estrutura
+## Layout
 
 ```
-src/main.cpp           firmware (Wi-Fi, servidor web, firewall/IDS, eventos, métricas, tasks)
-include/               secrets_example.h (modelo da credencial do AP)
-tools/                 smoke test HTTP, checagem offline e gerador da apresentação
-docs/                  arquitetura, API, hardening, runbook, testes, roteiro de demo
-evidencias/            prints e relatórios de bancada
-experiments/           prova de conceito de NAT em ESP-IDF
+src/main.cpp           firmware (Wi-Fi, web server, firewall/IDS, events, metrics, tasks)
+include/               secrets_example.h (AP credential template)
+tools/                 HTTP smoke test, offline check and presentation generator
+docs/                  architecture, API, hardening, runbook, tests, demo script
+evidencias/            bench screenshots and reports
+experiments/           ESP-IDF NAT proof of concept
 ```
 
-## Documentação
+---
 
-[Arquitetura técnica](docs/arquitetura-tecnica.md) · [Referência de API](docs/api-reference.md) · [Hardening](docs/HARDENING.md) · [Runbook](docs/RUNBOOK.md) · [Hardware](docs/HARDWARE.md) · [Testes](docs/TESTES.md) · [Decisões de escopo](docs/decisoes-escopo.md) · [Roteiro de demo](docs/roteiro-demo.md) · [Referências](docs/REFERENCIAS.md) · [Changelog](CHANGELOG.md)
+Built by **Marco Rodrigues** · [github.com/MarcoRodrigues00](https://github.com/MarcoRodrigues00) · [MIT License](LICENSE)
